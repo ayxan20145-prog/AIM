@@ -1,10 +1,18 @@
+mod cli;
+
+use clap::{Parser, parser};
+use cli::Cli;
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode},
     execute,
     terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode, size},
 };
-use std::io::{self, stdout};
+use std::{
+    fs,
+    io::{self, stdout},
+    path::PathBuf,
+};
 
 struct Cursor {
     x: u16,
@@ -84,9 +92,19 @@ impl Editor {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Cli::parse();
+
     execute!(stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
 
     let mut editor = Editor::new();
+
+    if args.path.is_some() {
+        let path = PathBuf::from(args.path.unwrap());
+        if path.exists() {
+            let content = fs::read_to_string(&path)?;
+            editor.lines = content.lines().map(|s| s.to_string()).collect();
+        }
+    }
 
     enable_raw_mode()?;
 
