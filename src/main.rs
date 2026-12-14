@@ -33,21 +33,51 @@ impl Cursor {
     }
 }
 
+enum Mode {
+    Normal,
+    Insert,
+}
+
+struct Editor {
+    cursor: Cursor,
+    mode: Mode,
+}
+
+impl Editor {
+    fn new() -> Self {
+        Self {
+            cursor: Cursor::new(),
+            mode: Mode::Normal,
+        }
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut cursor = Cursor::new();
+    let mut editor = Editor::new();
 
     enable_raw_mode()?;
 
     loop {
-        execute!(stdout(), MoveTo(cursor.x, cursor.y))?;
+        execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
         if let Event::Key(key) = event::read()? {
-            match key.code {
-                KeyCode::Char('h') => cursor.move_left(),
-                KeyCode::Char('j') => cursor.move_down(),
-                KeyCode::Char('k') => cursor.move_up(),
-                KeyCode::Char('l') => cursor.move_right(),
-                KeyCode::Char('q') => break,
-                _ => {}
+            match editor.mode {
+                Mode::Normal => match key.code {
+                    KeyCode::Char('h') | KeyCode::Left => editor.cursor.move_left(),
+                    KeyCode::Char('j') | KeyCode::Down => editor.cursor.move_down(),
+                    KeyCode::Char('k') | KeyCode::Up => editor.cursor.move_up(),
+                    KeyCode::Char('l') | KeyCode::Right => editor.cursor.move_right(),
+                    KeyCode::Char('i') => editor.mode = Mode::Insert,
+                    KeyCode::Char('q') => break,
+                    _ => {}
+                },
+                Mode::Insert => match key.code {
+                    KeyCode::Left => editor.cursor.move_left(),
+                    KeyCode::Down => editor.cursor.move_down(),
+                    KeyCode::Up => editor.cursor.move_up(),
+                    KeyCode::Right => editor.cursor.move_right(),
+                    KeyCode::Esc => editor.mode = Mode::Normal,
+                    _ => {}
+                },
             }
         }
     }
