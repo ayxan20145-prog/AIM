@@ -2,7 +2,7 @@ use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode},
+    terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode},
 };
 use std::io::stdout;
 
@@ -53,6 +53,8 @@ impl Editor {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    execute!(stdout(), Clear(ClearType::All), MoveTo(0, 0))?;
+
     let mut editor = Editor::new();
 
     enable_raw_mode()?;
