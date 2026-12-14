@@ -65,6 +65,22 @@ impl Editor {
             lines: Vec::new(),
         }
     }
+
+    fn clamp_cursor(&mut self) {
+        if self.cursor.y as usize >= self.lines.len() {
+            self.cursor.y = (self.lines.len().saturating_sub(1)) as u16;
+        }
+
+        let line_len = self
+            .lines
+            .get(self.cursor.y as usize)
+            .map(|l| l.len())
+            .unwrap_or(0);
+
+        if self.cursor.x as usize > line_len {
+            self.cursor.x = line_len as u16;
+        }
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -81,6 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         editor.mode.display()?;
+        editor.clamp_cursor();
         execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
         if let Event::Key(key) = event::read()? {
             match key.code {
@@ -90,6 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 KeyCode::Right => editor.cursor.move_right(),
                 _ => {}
             }
+            editor.clamp_cursor();
             match editor.mode {
                 Mode::Normal => match key.code {
                     KeyCode::Char('h') => editor.cursor.move_left(),
