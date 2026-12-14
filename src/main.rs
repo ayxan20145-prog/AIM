@@ -1,6 +1,6 @@
 mod cli;
 
-use clap::{Parser, parser};
+use clap::Parser;
 use cli::Cli;
 use crossterm::{
     cursor::MoveTo,
@@ -160,6 +160,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             line.remove(x - 1);
                             editor.cursor.x -= 1;
                         }
+                    }
+                    KeyCode::Enter => {
+                        let x = editor.cursor.x as usize;
+                        let y = editor.cursor.y as usize;
+
+                        while y >= editor.lines.len() {
+                            editor.lines.push(String::new());
+                        }
+
+                        let current_line = &mut editor.lines[y];
+
+                        let new_line = current_line.split_off(x);
+
+                        editor.lines.insert(y + 1, new_line);
+
+                        editor.cursor.x = 0;
+                        editor.cursor.y += 1;
                     }
                     KeyCode::Esc => editor.mode = Mode::Normal,
                     _ => {}
