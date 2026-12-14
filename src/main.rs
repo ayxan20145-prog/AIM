@@ -39,7 +39,7 @@ enum Mode {
 }
 
 impl Mode {
-    fn display(&self, cursor: &Cursor) -> io::Result<()> {
+    fn display(&self) -> io::Result<()> {
         let (_, rows) = size()?;
         let mode_text = match self {
             Mode::Normal => "-- NORMAL --",
@@ -47,7 +47,6 @@ impl Mode {
         };
         execute!(stdout(), MoveTo(0, rows - 1))?;
         print!("{}", mode_text);
-        execute!(stdout(), MoveTo(cursor.x, cursor.y))?;
         Ok(())
     }
 }
@@ -55,6 +54,7 @@ impl Mode {
 struct Editor {
     cursor: Cursor,
     mode: Mode,
+    lines: Vec<String>,
 }
 
 impl Editor {
@@ -62,6 +62,7 @@ impl Editor {
         Self {
             cursor: Cursor::new(),
             mode: Mode::Normal,
+            lines: Vec::new(),
         }
     }
 }
@@ -74,24 +75,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     enable_raw_mode()?;
 
     loop {
+        for (i, line) in editor.lines.iter().enumerate() {
+            execute!(stdout(), MoveTo(0, i as u16), Clear(ClearType::CurrentLine))?;
+            print!("{}", line);
+        }
+
+        editor.mode.display()?;
         execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
-        editor.mode.display(&editor.cursor)?;
         if let Event::Key(key) = event::read()? {
+            match key.code {
+                KeyCode::Left => editor.cursor.move_left(),
+                KeyCode::Down => editor.cursor.move_down(),
+                KeyCode::Up => editor.cursor.move_up(),
+                KeyCode::Right => editor.cursor.move_right(),
+                _ => {}
+            }
             match editor.mode {
                 Mode::Normal => match key.code {
-                    KeyCode::Char('h') | KeyCode::Left => editor.cursor.move_left(),
-                    KeyCode::Char('j') | KeyCode::Down => editor.cursor.move_down(),
-                    KeyCode::Char('k') | KeyCode::Up => editor.cursor.move_up(),
-                    KeyCode::Char('l') | KeyCode::Right => editor.cursor.move_right(),
+                    KeyCode::Char('h') => editor.cursor.move_left(),
+                    KeyCode::Char('j') => editor.cursor.move_down(),
+                    KeyCode::Char('k') => editor.cursor.move_up(),
+                    KeyCode::Char('l') => editor.cursor.move_right(),
                     KeyCode::Char('i') => editor.mode = Mode::Insert,
                     KeyCode::Char('q') => break,
                     _ => {}
                 },
                 Mode::Insert => match key.code {
-                    KeyCode::Left => editor.cursor.move_left(),
-                    KeyCode::Down => editor.cursor.move_down(),
-                    KeyCode::Up => editor.cursor.move_up(),
-                    KeyCode::Right => editor.cursor.move_right(),
+                    KeyCode::Char(c) => {
+                        while editor.cursor.y as usize >= editor.lines.len() {
+                            editor.lines.push(String::new());
+                        }
+
+                        let line = &mut editor.lines[editor.cursor.y as usize];
+
+                        if editor.cursor.x as usize > line.len() {
+                            editor.cursor.x = line.len() as u16;
+                        }
+
+                        line.insert(editor.cursor.x as usize, c);
+                        editor.cursor.x += 1;
+                    }
+                    KeyCode::Backspace => {
+                        let x = editor.cursor.x as usize;
+                        let y = editor.cursor.y as usize;
+
+                        if y < editor.lines.len() && x > 0 {
+                            let line = &mut editor.lines[y];
+                            line.remove(x - 1);
+                            editor.cursor.x -= 1;
+                        }
+                    }
                     KeyCode::Esc => editor.mode = Mode::Normal,
                     _ => {}
                 },
