@@ -2,9 +2,9 @@ use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode},
     execute,
-    terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode},
+    terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode, size},
 };
-use std::io::stdout;
+use std::io::{self, stdout};
 
 struct Cursor {
     x: u16,
@@ -38,6 +38,20 @@ enum Mode {
     Insert,
 }
 
+impl Mode {
+    fn display(&self, cursor: &Cursor) -> io::Result<()> {
+        let (_, rows) = size()?;
+        let mode_text = match self {
+            Mode::Normal => "-- NORMAL --",
+            Mode::Insert => "-- INSERT --",
+        };
+        execute!(stdout(), MoveTo(0, rows - 1))?;
+        print!("{}", mode_text);
+        execute!(stdout(), MoveTo(cursor.x, cursor.y))?;
+        Ok(())
+    }
+}
+
 struct Editor {
     cursor: Cursor,
     mode: Mode,
@@ -61,6 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     loop {
         execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
+        editor.mode.display(&editor.cursor)?;
         if let Event::Key(key) = event::read()? {
             match editor.mode {
                 Mode::Normal => match key.code {
