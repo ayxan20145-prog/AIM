@@ -10,7 +10,7 @@ use crossterm::{
 };
 use std::{
     fs,
-    io::{self, stdout},
+    io::{self, Write, stdout},
     path::PathBuf,
 };
 
@@ -113,6 +113,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             execute!(stdout(), MoveTo(0, i as u16), Clear(ClearType::CurrentLine))?;
             print!("{}", line);
         }
+        execute!(
+            stdout(),
+            MoveTo(0, editor.lines.len() as u16),
+            Clear(ClearType::CurrentLine)
+        )?;
 
         editor.mode.display()?;
         editor.clamp_cursor();
@@ -155,10 +160,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let x = editor.cursor.x as usize;
                         let y = editor.cursor.y as usize;
 
-                        if y < editor.lines.len() && x > 0 {
-                            let line = &mut editor.lines[y];
-                            line.remove(x - 1);
-                            editor.cursor.x -= 1;
+                        if y >= editor.lines.len() {
+                            continue;
+                        }
+                        if x > 0 {
+                            editor.lines[y].remove(x - 1);
+                            editor.cursor.move_left();
+                        } else if y > 0 {
+                            let current_line = editor.lines.remove(y);
+                            editor.cursor.move_up();
+
+                            let prev_line = &mut editor.lines[editor.cursor.y as usize];
+                            let prev_len = prev_line.len();
+                            prev_line.push_str(&current_line);
+                            editor.cursor.x = prev_len as u16;
                         }
                     }
                     KeyCode::Enter => {
