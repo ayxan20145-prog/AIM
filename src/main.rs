@@ -44,17 +44,19 @@ impl Cursor {
 enum Mode {
     Normal,
     Insert,
+    Command,
 }
 
 impl Mode {
-    fn display(&self) -> io::Result<()> {
+    fn display(&self, command: &str) -> io::Result<()> {
         let (_, rows) = size()?;
-        let mode_text = match self {
-            Mode::Normal => "-- NORMAL --",
-            Mode::Insert => "-- INSERT --",
-        };
-        execute!(stdout(), MoveTo(0, rows - 1))?;
-        print!("{}", mode_text);
+        execute!(stdout(), MoveTo(0, rows - 1), Clear(ClearType::CurrentLine))?;
+        match self {
+            Mode::Normal => print!("-- NORMAL --"),
+            Mode::Insert => print!("-- INSERT --"),
+            Mode::Command => print!(":{}", command),
+        }
+        io::stdout().flush()?;
         Ok(())
     }
 }
@@ -63,6 +65,8 @@ struct Editor {
     cursor: Cursor,
     mode: Mode,
     lines: Vec<String>,
+    command: String,
+    file_path: Option<PathBuf>,
 }
 
 impl Editor {
@@ -71,6 +75,8 @@ impl Editor {
             cursor: Cursor::new(),
             mode: Mode::Normal,
             lines: Vec::new(),
+            command: String::new(),
+            file_path: None,
         }
     }
 
@@ -89,6 +95,32 @@ impl Editor {
             self.cursor.x = line_len as u16;
         }
     }
+
+    fn run_command(&mut self) -> io::Result<()> {
+        let cmd = self.command.trim().to_string();
+        let parts: Vec<&str> = cmd.split_whitespace().collect();
+
+        match parts.as_slice() {
+            ["q"] => std::process::exit(0),
+            ["w"] => {
+                if let Some(path) = self.file_path.clone() {
+                    let content = self.lines.join("\n");
+                    fs::write(path, content)?;
+                }
+            }
+            ["wq"] => {
+                if let Some(path) = self.file_path.clone() {
+                    let content = self.lines.join("\n");
+                    fs::write(path, content)?;
+                }
+
+                std::process::exit(0);
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -103,6 +135,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if path.exists() {
             let content = fs::read_to_string(&path)?;
             editor.lines = content.lines().map(|s| s.to_string()).collect();
+            editor.file_path = Some(path);
         }
     }
 
@@ -119,9 +152,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Clear(ClearType::CurrentLine)
         )?;
 
-        editor.mode.display()?;
+        editor.mode.display(&editor.command)?;
         editor.clamp_cursor();
-        execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
+        if matches!(editor.mode, Mode::Command) {
+            let (_, rows) = size()?;
+            execute!(stdout(), MoveTo(editor.command.len() as u16 + 1, rows - 1))?;
+        } else {
+            execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
+        }
         if let Event::Key(key) = event::read()? {
             match key.code {
                 KeyCode::Left => editor.cursor.move_left(),
@@ -138,6 +176,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     KeyCode::Char('k') => editor.cursor.move_up(),
                     KeyCode::Char('l') => editor.cursor.move_right(),
                     KeyCode::Char('i') => editor.mode = Mode::Insert,
+                    KeyCode::Char(':') => {
+                        editor.command.clear();
+                        editor.mode = Mode::Command;
+                    }
                     KeyCode::Char('q') => break,
                     _ => {}
                 },
@@ -194,6 +236,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         editor.cursor.y += 1;
                     }
                     KeyCode::Esc => editor.mode = Mode::Normal,
+                    _ => {}
+                },
+                Mode::Command => match key.code {
+                    KeyCode::Char(c) => {
+                        editor.command.push(c);
+                        let (_, rows) = size()?;
+                        execute!(
+                            stdout(),
+                            MoveTo((editor.command.len() + 1) as u16, rows - 1),
+                        )?;
+                        print!("{}", c);
+                    }
+
+                    KeyCode::Backspace => {
+                        editor.command.pop();
+                    }
+
+                    KeyCode::Enter => {
+                        if let Err(e) = editor.run_command() {
+                            eprintln!("{}", e);
+                        }
+
+                        editor.command.clear();
+                        editor.mode = Mode::Normal;
+                    }
+
+                    KeyCode::Esc => editor.mode = Mode::Normal,
+
                     _ => {}
                 },
             }
