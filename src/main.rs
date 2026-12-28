@@ -102,12 +102,14 @@ impl Editor {
 
         match parts.as_slice() {
             ["q"] => std::process::exit(0),
+
             ["w"] => {
                 if let Some(path) = self.file_path.clone() {
                     let content = self.lines.join("\n");
                     fs::write(path, content)?;
                 }
             }
+
             ["wq"] => {
                 if let Some(path) = self.file_path.clone() {
                     let content = self.lines.join("\n");
@@ -115,6 +117,13 @@ impl Editor {
                 }
 
                 std::process::exit(0);
+            }
+
+            ["e", path] => {
+                let content = fs::read_to_string(path)?;
+                self.lines = content.lines().map(|s| s.to_string()).collect();
+                self.file_path = Some(PathBuf::from(path));
+                execute!(stdout(), Clear(ClearType::All))?;
             }
             _ => {}
         }
