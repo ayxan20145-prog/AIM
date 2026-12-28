@@ -151,9 +151,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     enable_raw_mode()?;
 
     loop {
+        let digits = editor.lines.len().to_string().len();
+        let variable = digits + 1;
+
         for (i, line) in editor.lines.iter().enumerate() {
             execute!(stdout(), MoveTo(0, i as u16), Clear(ClearType::CurrentLine))?;
-            print!("{}", line);
+            print!("{:>digits$} {}", i + 1, line);
         }
         execute!(
             stdout(),
@@ -167,7 +170,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (_, rows) = size()?;
             execute!(stdout(), MoveTo(editor.command.len() as u16 + 1, rows - 1))?;
         } else {
-            execute!(stdout(), MoveTo(editor.cursor.x, editor.cursor.y))?;
+            execute!(
+                stdout(),
+                MoveTo(variable as u16 + editor.cursor.x, editor.cursor.y)
+            )?;
         }
         if let Event::Key(key) = event::read()? {
             match key.code {
