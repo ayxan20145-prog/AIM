@@ -246,6 +246,24 @@ impl Editor {
                             self.cursor.x = 0;
                             self.cursor.y += 1;
                         }
+                        KeyCode::Tab => {
+                            let y = self.cursor.y as usize;
+
+                            while y >= self.lines.len() {
+                                self.lines.push(String::new());
+                            }
+
+                            let line = &mut self.lines[y];
+
+                            let mut tab = String::new();
+                            for _ in 0..self.config.tab_width {
+                                tab.push(' ');
+                            }
+
+                            line.insert_str(self.cursor.x as usize, &tab);
+
+                            self.cursor.x += tab.len() as u16;
+                        }
                         KeyCode::Esc => self.mode = Mode::Normal,
                         _ => {}
                     },
