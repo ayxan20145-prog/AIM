@@ -1,3 +1,4 @@
+use crate::config::Config;
 use crossterm::{
     cursor::MoveTo,
     event::{self, Event, KeyCode},
@@ -63,16 +64,18 @@ pub struct Editor {
     pub lines: Vec<String>,
     pub command: String,
     pub file_path: Option<PathBuf>,
+    pub config: Config,
 }
 
 impl Editor {
-    pub fn new() -> Self {
+    pub fn new(config: Config) -> Self {
         Self {
             cursor: Cursor::new(),
             mode: Mode::Normal,
             lines: Vec::new(),
             command: String::new(),
             file_path: None,
+            config,
         }
     }
 
@@ -134,11 +137,19 @@ impl Editor {
 
         loop {
             let digits = self.lines.len().to_string().len();
-            let variable = digits + 1;
+            let variable = if self.config.line_number {
+                digits + 1
+            } else {
+                0
+            };
 
             for (i, line) in self.lines.iter().enumerate() {
                 execute!(stdout(), MoveTo(0, i as u16), Clear(ClearType::CurrentLine))?;
-                print!("{:>digits$} {}", i + 1, line);
+                if self.config.line_number {
+                    print!("{:>digits$} {}", i + 1, line);
+                } else {
+                    print!("{}", line);
+                }
             }
             execute!(
                 stdout(),
@@ -152,10 +163,14 @@ impl Editor {
                 let (_, rows) = size()?;
                 execute!(stdout(), MoveTo(self.command.len() as u16 + 1, rows - 1))?;
             } else {
-                execute!(
-                    stdout(),
-                    MoveTo(variable as u16 + self.cursor.x, self.cursor.y)
-                )?;
+                if self.config.line_number {
+                    execute!(
+                        stdout(),
+                        MoveTo(variable as u16 + self.cursor.x, self.cursor.y)
+                    )?;
+                } else {
+                    execute!(stdout(), MoveTo(self.cursor.x, self.cursor.y))?;
+                }
             }
             if let Event::Key(key) = event::read()? {
                 match key.code {
